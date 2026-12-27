@@ -1,17 +1,18 @@
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
+use cosmic::theme;
 use cosmic::iced::alignment::Horizontal;
-use cosmic::iced::{Alignment, Color, ContentFit, Length, Padding, Pixels, Radius, Vector};
+use cosmic::iced::{Alignment, Border, Color, ContentFit, Length, Padding, Pixels, Radius, Size, Vector};
 use cosmic::{widget, Element, Theme};
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit};
 use cosmic::theme::Button;
-use cosmic::widget::{button, icon, image, responsive, scrollable, text, Column, Container, Grid, Image, Row};
+use cosmic::widget::{button, canvas, container, icon, image, responsive, scrollable, text, Column, Container, Grid, Image, Row};
 use cosmic::widget::button::Style;
 use cosmic::widget::image::{FilterMethod, Handle};
 use uuid::Uuid;
 use crate::app::{Message, PlayState};
-use crate::core::library::{Album, AudioFile, Library};
+use crate::core::library::{Artist, Album, AudioFile, Library};
 
 pub fn album_grid<'a>(albums: Vec<Album>) -> Element<'a, Message> {
     let responsive_grid = responsive(move |size| {
@@ -254,6 +255,122 @@ pub fn album_tracklist<'a>(library: &Library, album_id: Uuid, play_state: &PlayS
     content = content.push(tracklist);
 
     Container::new(content).into()
+}
+
+pub fn artist_grid<'a>(artists: Vec<Artist>) -> Element<'a, Message> {
+    let responsive_grid = responsive(move |size| {
+        let spacing = theme::spacing().space_xxs as u16;
+
+        let mut number_of_columns = 1;
+        if size.width > 1600.0 {
+            number_of_columns = 6;
+        } else if size.width > 1200.0 {
+            number_of_columns = 5;
+        } else if size.width > 1000.0 {
+            number_of_columns = 4;
+        } else if size.width > 650.0 {
+            number_of_columns = 3;
+        } else if size.width > 350.0 {
+            number_of_columns = 2;
+        }
+        let number_of_gaps = number_of_columns - 1;
+
+        // libcosmic scrollbars tend to overlap content, let's leave some space at the end.
+        let scrollbar_overlay_fix = (18.0 / number_of_columns as f32).ceil();
+
+        let column_width = (size.width.floor() / number_of_columns as f32).floor() - scrollbar_overlay_fix;
+        let artist_size = column_width - (number_of_gaps * spacing / number_of_columns) as f32;
+
+        let mut grid: Grid<Message> = widget::Grid::new()
+            .row_spacing(spacing)
+            .column_spacing(spacing)
+            .width(Length::Fill);
+
+        let mut curr_column = 1;
+
+        for artist in &artists {
+            let artist_name = text::title3(artist.name.clone())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .center();
+
+            let artist_text_container = Container::new(artist_name)
+                .class(theme::Container::Card)
+                .padding(Padding::from(6))
+                .width(Length::Fill)
+                .height(Length::Fill);
+
+            let artist_button = button::custom_image_button(artist_text_container, None)
+                .on_press(Message::SelectArtist(artist.id))
+                .padding(0)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .class(Button::Custom {
+                    active: Box::new(|_, _| Style {
+                        shadow_offset: Vector::new(0.0, 0.0),
+                        background: None,
+                        overlay: None,
+                        border_radius: Radius::from(0.0),
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        outline_width: 0.0,
+                        outline_color: Color::TRANSPARENT,
+                        icon_color: None,
+                        text_color: None,
+                    }),
+                    disabled: Box::new(|_| Style {
+                        shadow_offset: Vector::new(0.0, 0.0),
+                        background: None,
+                        overlay: None,
+                        border_radius: Radius::from(0.0),
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        outline_width: 0.0,
+                        outline_color: Color::TRANSPARENT,
+                        icon_color: None,
+                        text_color: None,
+                    }),
+                    hovered: Box::new(|_, _| Style {
+                        shadow_offset: Vector::new(0.0, 0.0),
+                        background: None,
+                        overlay: None,
+                        border_radius: Radius::from(0.0),
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        outline_width: 0.0,
+                        outline_color: Color::TRANSPARENT,
+                        icon_color: None,
+                        text_color: None,
+                    }),
+                    pressed: Box::new(|_, _| Style {
+                        shadow_offset: Vector::new(0.0, 0.0),
+                        background: None,
+                        overlay: None,
+                        border_radius: Radius::from(0.0),
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        outline_width: 0.0,
+                        outline_color: Color::TRANSPARENT,
+                        icon_color: None,
+                        text_color: None,
+                    }),
+                });
+
+            let grid_child_container = Container::new(artist_button)
+                .width(Length::Fixed(artist_size))
+                .height(Length::Fixed(artist_size));
+
+            grid = grid.push(grid_child_container);
+
+            if curr_column % number_of_columns == 0 {
+                grid = grid.insert_row();
+            }
+
+            curr_column = curr_column + 1;
+        }
+        grid.into()
+    });
+    Container::new(responsive_grid).into()
 }
 
 pub fn tracklist<'a>(list: &Vec<AudioFile>, filter: &String, current_track_id: Uuid, play_state: &PlayState) -> Element<'a, Message> {

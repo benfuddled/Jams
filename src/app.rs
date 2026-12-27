@@ -25,8 +25,8 @@ use gstreamer as gst;
 use gstreamer::ClockTime;
 use gstreamer_play as gst_play;
 use crate::core::library;
-use crate::core::library::{Album, Library};
-use crate::core::views::{album_grid, album_tracklist, tracklist};
+use crate::core::library::{Album, Artist, Library};
+use crate::core::views::{album_grid, album_tracklist, artist_grid, tracklist};
 
 const REPOSITORY: &str = "https://github.com/benfuddled/Jams";
 lazy_static::lazy_static! {
@@ -92,7 +92,7 @@ pub struct ArtistViewOptions {
 #[derive(Debug, Clone, Eq, Ord, PartialEq, PartialOrd)]
 pub enum ArtistSubView {
     Grid,
-    Single
+    Profile
 }
 
 /// This is the enum that contains all the possible variants that your application will need to transmit messages.
@@ -125,6 +125,7 @@ pub enum Message {
     ReOpenLibraryLocation,
     ToggleCurrentTrack,
     SelectAlbum(Uuid),
+    SelectArtist(Uuid)
 }
 
 /// Identifies a page in the application.
@@ -463,7 +464,7 @@ impl Application for Jams {
             // PORT ISSUE
             //Container::new(controls_col).class(cosmic::style::Container::ContextDrawer);
 
-            // TODO: Improve performance when rendering pages (specifically switching between them)
+            // TODO: Improve performance when rendering pages (specifically albums)
             if self.nav.text(self.nav.active()) == Option::from("All Music") {
                 let tracks = tracklist(&self.library.files, &self.search_term, self.library.current_track_id, &self.global_play_state);
 
@@ -496,6 +497,45 @@ impl Application for Jams {
                         }).unwrap();
 
                         album_tracklist(&self.library, album.id, &self.global_play_state)
+                    }
+                };
+
+                let scroll_list = scrollable(el)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                let scroll_container = Container::new(scroll_list)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                window_col = window_col.push(scroll_container);
+            } else if self.nav.text(self.nav.active()) == Option::from("Artists") {
+                // TODO add conditions to display artists that have songs or albums that match the search filter
+                let filtered_artists: Vec<Artist> = self.library.artists.iter().filter(|artist| {
+                    self.search_term.is_empty() ||
+                        artist.name.to_lowercase().contains(&self.search_term.to_lowercase())
+                }).cloned().collect();
+
+                let el: Element<Message> = match self.artist_view_options.sub_view_current {
+                    ArtistSubView::Grid => {
+                        artist_grid(filtered_artists)
+                    }
+                    ArtistSubView::Profile => {
+                        let filtered_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
+                            album.album.to_lowercase().contains(&self.search_term.to_lowercase()) ||
+                                album
+                                    .album_artist
+                                    .to_lowercase()
+                                    .contains(&self.search_term.to_lowercase())
+                        }).cloned().collect();
+                        album_grid(filtered_albums);
+
+
+                        let artist = self.library.artists.iter().find(|a| {
+                            a.id == self.artist_view_options.selected_artist_id.unwrap()
+                        }).unwrap();
+
+                        album_tracklist(&self.library, artist.id, &self.global_play_state)
                     }
                 };
 
@@ -803,6 +843,10 @@ impl Application for Jams {
             Message::SelectAlbum(id) => {
                 self.album_view_options.selected_album_id = Option::from(id);
                 self.album_view_options.sub_view_current = AlbumSubView::Single;
+            }
+            Message::SelectArtist(id) => {
+                self.artist_view_options.selected_artist_id = Option::from(id);
+                self.artist_view_options.sub_view_current = ArtistSubView::Profile;
             }
 
             Message::Cancelled => {}
