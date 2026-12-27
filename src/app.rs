@@ -5,7 +5,7 @@ use cosmic::app::{context_drawer, Core, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self, Event};
 use cosmic::iced::{keyboard, time, Alignment, Length, Subscription};
-use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper};
+use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider};
 use uuid::Uuid;
 use cosmic::{cosmic_theme, iced, theme, Application, ApplicationExt, Apply, Element};
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::path::Path;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
+use cosmic::cosmic_theme::Spacing;
 use crate::icon_cache::IconCache;
 use cosmic::dialog::file_chooser::{self};
 use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit};
@@ -25,8 +25,8 @@ use gstreamer as gst;
 use gstreamer::ClockTime;
 use gstreamer_play as gst_play;
 use crate::core::library;
-use crate::core::library::{Album, Library};
-use crate::core::views::{album_grid, album_tracklist, tracklist};
+use crate::core::library::{Album, Artist, AudioFile, Library};
+use crate::core::views::{album_grid, album_tracklist, artist_grid, tracklist};
 
 const REPOSITORY: &str = "https://github.com/benfuddled/Jams";
 lazy_static::lazy_static! {
@@ -92,7 +92,7 @@ pub struct ArtistViewOptions {
 #[derive(Debug, Clone, Eq, Ord, PartialEq, PartialOrd)]
 pub enum ArtistSubView {
     Grid,
-    Single
+    Profile
 }
 
 /// This is the enum that contains all the possible variants that your application will need to transmit messages.
@@ -125,9 +125,11 @@ pub enum Message {
     ReOpenLibraryLocation,
     ToggleCurrentTrack,
     SelectAlbum(Uuid),
+    SelectArtist(Uuid)
 }
 
 /// Identifies a page in the application.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     AllMusic,
     Songs,
@@ -463,7 +465,7 @@ impl Application for Jams {
             // PORT ISSUE
             //Container::new(controls_col).class(cosmic::style::Container::ContextDrawer);
 
-            // TODO: Improve performance when rendering pages (specifically switching between them)
+            // TODO: Improve performance when rendering pages (specifically albums)
             if self.nav.text(self.nav.active()) == Option::from("All Music") {
                 let tracks = tracklist(&self.library.files, &self.search_term, self.library.current_track_id, &self.global_play_state);
 
@@ -496,6 +498,59 @@ impl Application for Jams {
                         }).unwrap();
 
                         album_tracklist(&self.library, album.id, &self.global_play_state)
+                    }
+                };
+
+                let scroll_list = scrollable(el)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                let scroll_container = Container::new(scroll_list)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                window_col = window_col.push(scroll_container);
+            } else if self.nav.text(self.nav.active()) == Option::from("Artists") {
+                // TODO add conditions to display artists that have songs or albums that match the search filter
+                let filtered_artists: Vec<Artist> = self.library.artists.iter().filter(|artist| {
+                    self.search_term.is_empty() ||
+                        artist.name.to_lowercase().contains(&self.search_term.to_lowercase())
+                }).cloned().collect();
+
+                let el: Element<Message> = match self.artist_view_options.sub_view_current {
+                    ArtistSubView::Grid => {
+                        artist_grid(filtered_artists)
+                    }
+                    ArtistSubView::Profile => {
+
+                        let artist = self.library.artists.iter().find(|a| {
+                            a.id == self.artist_view_options.selected_artist_id.unwrap()
+                        }).unwrap();
+
+                        let title = text::title1(&artist.name);
+
+                        let artist_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
+                            artist.albums.contains(&album.id)
+                        }).cloned().collect();
+
+                        let albums = album_grid(artist_albums);
+
+                        let artist_tracks: Vec<AudioFile> = self.library.files.iter().filter(|track| {
+                            artist.tracks.contains(&track.id)
+                        }).cloned().collect();
+
+                        let tracklist = tracklist(&artist_tracks, &String::from(""), self.library.current_track_id, &self.global_play_state);
+
+                        let title_col = Column::new().width(Length::Fill)
+                            .push(title)
+                            .push(divider::horizontal::default());
+
+                        Column::new().width(Length::Fill)
+                            .push(title_col)
+                            .push(albums)
+                            .push(tracklist)
+                            .spacing(theme::spacing().space_s)
+                            .into()
                     }
                 };
 
@@ -801,8 +856,16 @@ impl Application for Jams {
             }
 
             Message::SelectAlbum(id) => {
+                let target = self.nav.iter().find(|&id| self.nav.data::<Page>(id) == Some(&Page::Albums));
+                if let Some(id) = target {
+                    self.nav.activate(id);
+                }
                 self.album_view_options.selected_album_id = Option::from(id);
                 self.album_view_options.sub_view_current = AlbumSubView::Single;
+            }
+            Message::SelectArtist(id) => {
+                self.artist_view_options.selected_artist_id = Option::from(id);
+                self.artist_view_options.sub_view_current = ArtistSubView::Profile;
             }
 
             Message::Cancelled => {}
@@ -852,56 +915,6 @@ impl Application for Jams {
                         println!("Failed to open library config.");
                     }
                 }
-
-                // let home_dir = std::env::var("HOME").unwrap();
-                // let config_file_loc = format!("{}/.config/jams/locations", home_dir);
-                // match fs::read_to_string(config_file_loc) {
-                //     Ok(contents) => {
-                //         println!("Locations contents: {}", contents);
-                //         let path = Path::new(contents.as_str());
-                //         if path.exists() {
-                //             match Url::from_file_path(path) {
-                //                 Ok(url) => {
-                //                     println!("{}",url);
-                //                 },
-                //                 Err(_) => {
-                //                     println!("Failed to convert library path to URL");
-                //                 }
-                //             }
-                //         } else {
-                //             // Message::DebugStub
-                //         }
-                //     }
-                //     Err(_) => {
-                //         println!("Failed to open library config.");
-                //     }
-                // }
-
-                //     let home_dir = std::env::var("HOME").unwrap();
-                //     let config_file_loc = format!("{}/.config/jams/locations", home_dir);
-                //     match fs::read_to_string(config_file_loc.clone()) {
-                //         Ok(contents) => {
-                //             println!("Locations contents: {}", contents);
-                //             let path = Path::new(contents.as_str());
-                //             if path.exists() {
-                //                 match Url::from_file_path(path.clone()) {
-                //                     Ok(url) => {
-                //                         println!("{}",url);
-                //                     },
-                //                     Err(_) => {
-                //                         println!("Failed to convert library path to URL");
-                //                     }
-                //                 }
-                //             } else {
-                //                 println!("{:?}", path);
-                //                 println!("library location does not exist sorry");
-                //             }
-                //         }
-                //         Err(_) => {
-                //             println!("Failed to open library config.");
-                //         }
-                //     }
-                //     Message::DebugStub
             }
             Message::ResetLibraryLocation => {
                 println!("coming soon");
@@ -936,7 +949,7 @@ impl Application for Jams {
                     self.album_view_options.sub_view_current = AlbumSubView::Grid;
                 }
                 Some(Page::Artists) => {
-                    /* Nothing yet*/
+                    self.artist_view_options.sub_view_current = ArtistSubView::Grid;
                 }
                 _ => {}
             }

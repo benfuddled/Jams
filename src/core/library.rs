@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use infer::Infer;
 use lofty::file::{TaggedFile, TaggedFileExt};
 use lofty::prelude::{Accessor, ItemKey};
@@ -151,9 +152,12 @@ pub struct Album {
 }
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Artist {
-    id: Uuid,
-    albums: Vec<Uuid>,
-    tracks: Vec<Uuid>,
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+    // Trying out BTreeSets for the first time, so if it works out this is a
+    // TODO convert the other vectors into BTreeSets where appropriate
+    pub(crate) albums: BTreeSet<Uuid>,
+    pub(crate) tracks: Vec<Uuid>,
 }
 
 pub struct Player {
@@ -179,11 +183,34 @@ impl Library {
     }
 
     pub fn ingest_file(&mut self, audio_file: AudioFile) {
+        // Order of these two match statements is important.
+        match self.artists.iter_mut().find(|artist| {
+            artist.name == audio_file.artist
+        }) {
+            Some(artist) => {
+                artist.tracks.push(audio_file.id);
+            }
+            None => {
+                let new_artist = Artist {
+                    id: Uuid::new_v4(),
+                    name: audio_file.artist.clone(),
+                    tracks: [audio_file.id].to_vec(),
+                    albums: BTreeSet::new(),
+                };
+                println!("{:?}", new_artist);
+                self.artists.push(new_artist);
+            }
+        }
+
         match self.albums.iter_mut().find(|album| {
             album.album == audio_file.album && album.album_artist == audio_file.album_artist
         }) {
             Some(album) => {
                 album.tracks.push(audio_file.id);
+
+                if let Some(artist) = self.artists.iter_mut().find(|a| a.name == audio_file.artist) {
+                    artist.albums.insert(album.id);
+                }
             }
             None => {
                 let new_album = Album {
@@ -193,6 +220,9 @@ impl Library {
                     tracks: [audio_file.id].to_vec(),
                     cover_art_path: audio_file.cover_art_path.clone(),
                 };
+                if let Some(artist) = self.artists.iter_mut().find(|a| a.name == audio_file.artist) {
+                    artist.albums.insert(new_album.id);
+                }
                 self.albums.push(new_album);
             }
         }
