@@ -129,6 +129,7 @@ pub enum Message {
 }
 
 /// Identifies a page in the application.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     AllMusic,
     Songs,
@@ -548,7 +549,7 @@ impl Application for Jams {
                             .push(title_col)
                             .push(albums)
                             .push(tracklist)
-                            .spacing(cosmic::theme::spacing().space_s)
+                            .spacing(theme::spacing().space_s)
                             .into()
                     }
                 };
@@ -855,6 +856,10 @@ impl Application for Jams {
             }
 
             Message::SelectAlbum(id) => {
+                let target = self.nav.iter().find(|&id| self.nav.data::<Page>(id) == Some(&Page::Albums));
+                if let Some(id) = target {
+                    self.nav.activate(id);
+                }
                 self.album_view_options.selected_album_id = Option::from(id);
                 self.album_view_options.sub_view_current = AlbumSubView::Single;
             }
