@@ -14,11 +14,11 @@ A music player for the COSMIC desktop that you might want to use some day.
 - [x] Persistent library
 - [x] Search
 - [x] Album view
+- [x] Artist view
 - [ ] Sorting
 - [ ] Shuffle
 - [ ] Repeat/Repeat one
 - [ ] MPRIS support
-- [ ] Artist view
 
 ## Beta and Beyond
 
