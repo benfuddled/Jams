@@ -25,7 +25,7 @@ use gstreamer as gst;
 use gstreamer::ClockTime;
 use gstreamer_play as gst_play;
 use crate::core::library;
-use crate::core::library::{Album, Artist, Library};
+use crate::core::library::{Album, Artist, AudioFile, Library};
 use crate::core::views::{album_grid, album_tracklist, artist_grid, tracklist};
 
 const REPOSITORY: &str = "https://github.com/benfuddled/Jams";
@@ -521,21 +521,23 @@ impl Application for Jams {
                         artist_grid(filtered_artists)
                     }
                     ArtistSubView::Profile => {
-                        let filtered_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
-                            album.album.to_lowercase().contains(&self.search_term.to_lowercase()) ||
-                                album
-                                    .album_artist
-                                    .to_lowercase()
-                                    .contains(&self.search_term.to_lowercase())
-                        }).cloned().collect();
-                        album_grid(filtered_albums);
-
-
                         let artist = self.library.artists.iter().find(|a| {
                             a.id == self.artist_view_options.selected_artist_id.unwrap()
                         }).unwrap();
 
-                        album_tracklist(&self.library, artist.id, &self.global_play_state)
+                        let artist_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
+                            artist.albums.contains(&album.id)
+                        }).cloned().collect();
+
+                        let albums = album_grid(artist_albums);
+
+                        let artist_tracks: Vec<AudioFile> = self.library.files.iter().filter(|track| {
+                            artist.tracks.contains(&track.id)
+                        }).cloned().collect();
+
+                        let tracklist = tracklist(&artist_tracks, &String::from(""), self.library.current_track_id, &self.global_play_state);
+
+                        Column::new().width(Length::Fill).push(albums).push(tracklist).into()
                     }
                 };
 
@@ -896,56 +898,6 @@ impl Application for Jams {
                         println!("Failed to open library config.");
                     }
                 }
-
-                // let home_dir = std::env::var("HOME").unwrap();
-                // let config_file_loc = format!("{}/.config/jams/locations", home_dir);
-                // match fs::read_to_string(config_file_loc) {
-                //     Ok(contents) => {
-                //         println!("Locations contents: {}", contents);
-                //         let path = Path::new(contents.as_str());
-                //         if path.exists() {
-                //             match Url::from_file_path(path) {
-                //                 Ok(url) => {
-                //                     println!("{}",url);
-                //                 },
-                //                 Err(_) => {
-                //                     println!("Failed to convert library path to URL");
-                //                 }
-                //             }
-                //         } else {
-                //             // Message::DebugStub
-                //         }
-                //     }
-                //     Err(_) => {
-                //         println!("Failed to open library config.");
-                //     }
-                // }
-
-                //     let home_dir = std::env::var("HOME").unwrap();
-                //     let config_file_loc = format!("{}/.config/jams/locations", home_dir);
-                //     match fs::read_to_string(config_file_loc.clone()) {
-                //         Ok(contents) => {
-                //             println!("Locations contents: {}", contents);
-                //             let path = Path::new(contents.as_str());
-                //             if path.exists() {
-                //                 match Url::from_file_path(path.clone()) {
-                //                     Ok(url) => {
-                //                         println!("{}",url);
-                //                     },
-                //                     Err(_) => {
-                //                         println!("Failed to convert library path to URL");
-                //                     }
-                //                 }
-                //             } else {
-                //                 println!("{:?}", path);
-                //                 println!("library location does not exist sorry");
-                //             }
-                //         }
-                //         Err(_) => {
-                //             println!("Failed to open library config.");
-                //         }
-                //     }
-                //     Message::DebugStub
             }
             Message::ResetLibraryLocation => {
                 println!("coming soon");
@@ -980,7 +932,7 @@ impl Application for Jams {
                     self.album_view_options.sub_view_current = AlbumSubView::Grid;
                 }
                 Some(Page::Artists) => {
-                    /* Nothing yet*/
+                    self.artist_view_options.sub_view_current = ArtistSubView::Grid;
                 }
                 _ => {}
             }
