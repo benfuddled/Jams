@@ -5,7 +5,7 @@ use cosmic::app::{context_drawer, Core, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self, Event};
 use cosmic::iced::{keyboard, time, Alignment, Length, Subscription};
-use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper};
+use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider};
 use uuid::Uuid;
 use cosmic::{cosmic_theme, iced, theme, Application, ApplicationExt, Apply, Element};
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::path::Path;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
+use cosmic::cosmic_theme::Spacing;
 use crate::icon_cache::IconCache;
 use cosmic::dialog::file_chooser::{self};
 use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit};
@@ -521,9 +521,12 @@ impl Application for Jams {
                         artist_grid(filtered_artists)
                     }
                     ArtistSubView::Profile => {
+
                         let artist = self.library.artists.iter().find(|a| {
                             a.id == self.artist_view_options.selected_artist_id.unwrap()
                         }).unwrap();
+
+                        let title = text::title1(&artist.name);
 
                         let artist_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
                             artist.albums.contains(&album.id)
@@ -537,7 +540,16 @@ impl Application for Jams {
 
                         let tracklist = tracklist(&artist_tracks, &String::from(""), self.library.current_track_id, &self.global_play_state);
 
-                        Column::new().width(Length::Fill).push(albums).push(tracklist).into()
+                        let title_col = Column::new().width(Length::Fill)
+                            .push(title)
+                            .push(divider::horizontal::default());
+
+                        Column::new().width(Length::Fill)
+                            .push(title_col)
+                            .push(albums)
+                            .push(tracklist)
+                            .spacing(cosmic::theme::spacing().space_s)
+                            .into()
                     }
                 };
 
