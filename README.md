@@ -15,12 +15,12 @@ A music player for the COSMIC desktop that you might want to use some day.
 - [x] Search
 - [x] Album view
 - [x] Artist view
+- [x] MPRIS support
 - [ ] Sorting
 - [ ] Shuffle
 - [ ] Repeat/Repeat one
-- [ ] MPRIS support
 
-## Beta and Beyond
+## Beta Beyond
 
 - [ ] Listen history
 - [ ] Tree view
