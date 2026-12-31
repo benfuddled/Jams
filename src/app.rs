@@ -24,8 +24,8 @@ use gstreamer as gst;
 use gstreamer::ClockTime;
 use gstreamer_play as gst_play;
 use tokio::sync::mpsc;
-use crate::core::library;
-use crate::core::library::{Album, Artist, AudioFile, Library};
+use crate::core::{library, mpris};
+use crate::core::library::{Album, AlbumById, Artist, AudioFile, Library, TrackById};
 use crate::core::views::{album_grid, album_tracklist, artist_grid, tracklist};
 
 const REPOSITORY: &str = "https://github.com/benfuddled/Jams";
@@ -403,7 +403,7 @@ impl Application for Jams {
             _ => None,
         });
 
-        Subscription::batch(vec![events, tick])
+        Subscription::batch(vec![events, tick, mpris::subscription()])
     }
 
     /// Application messages are handled here. The application state can be modified based on
@@ -482,6 +482,9 @@ impl Application for Jams {
                         self.current_track_duration = Duration::new(0, 0);
                     }
                 }
+
+                self.update_mpris_meta();
+                self.update_mpris_state();
             }
             Message::SkipPrev => {
                 let curr_index = self
@@ -519,6 +522,9 @@ impl Application for Jams {
                         println!("Can't move to previous track. No track currently playing.");
                     }
                 }
+
+                self.update_mpris_meta();
+                self.update_mpris_state();
             }
             Message::LaunchUrl(url) => {
                 let _result = open::that_detached(url);
@@ -550,12 +556,18 @@ impl Application for Jams {
             Message::PauseCurrentTrack => {
                 self.audio_player.player.pause();
                 self.global_play_state = PlayState::Paused;
+
+                self.update_mpris_meta();
+                self.update_mpris_state();
             }
 
             Message::ResumeCurrentTrack => {
                 self.last_tick = Instant::now();
                 self.audio_player.player.play();
                 self.global_play_state = PlayState::Playing;
+
+                self.update_mpris_meta();
+                self.update_mpris_state();
             }
 
             Message::PlayPause => {
@@ -571,6 +583,9 @@ impl Application for Jams {
                         self.global_play_state = PlayState::Paused;
                     }
                 }
+
+                self.update_mpris_meta();
+                self.update_mpris_state();
             }
 
             // Displays an error in the application's warning bar.
@@ -1005,6 +1020,9 @@ impl Jams {
             }
             None => {}
         }
+
+        self.update_mpris_meta();
+        self.update_mpris_state();
     }
 
     pub fn scrub(&mut self, value: u8) {
@@ -1025,93 +1043,22 @@ impl Jams {
 
     fn update_mpris_meta(&mut self) {
         // let mut new = MprisMeta {
-        //     //TODO: clear url_opt when file is closed
         //     url_opt: self.flags.url_opt.clone(),
         //     duration_micros: (self * 1_000_000.0) as i64,
         //     ..Default::default()
         // };
         let mut new = MprisMeta::default();
         if self.global_play_state != PlayState::Idle {
+            let track = self.library.track_by_id(self.library.current_track_id);
 
+            new.album = track.unwrap().album.clone();
+            new.album_artist = track.unwrap().album_artist.clone();
+            new.artists = vec![track.unwrap().artist.clone()];
+            new.title = track.unwrap().track_title.clone();
+            new.track_number = track.unwrap().track_number as i32;
+            new.duration_micros = track.unwrap().duration.as_micros() as i64;
         }
 
-
-        //TODO: use any other stream tags?
-        // if let Some(tags) = self.audio_tags.first() {
-        //     log::info!("{:#?}", tags);
-        //     if let Some(tag) = tags.get::<gst::tags::Album>() {
-        //         new.album = tag.get().into();
-        //     }
-        //     if let Some(tag) = tags.get::<gst::tags::AlbumArtist>() {
-        //         new.album_artist = tag.get().into();
-        //     }
-        //     if let Some(tag) = tags.get::<gst::tags::DateTime>() {
-        //         new.album_year_opt = Some(tag.get().year());
-        //     }
-        //     if let Some(tag) = tags.get::<gst::tags::Artist>() {
-        //         //TODO: how are multiple artists handled by gstreamer?
-        //         new.artists = vec![tag.get().into()];
-        //     }
-        //     if let Some(tag) = tags.get::<gst::tags::Title>() {
-        //         new.title = tag.get().into();
-        //     }
-        //     /*TODO: no gstreamer tag
-        //     if let Some(tag) = tags.get::<gst::tags::DiscNumber>() {
-        //         new.disc_number = tag.get();
-        //     }
-        //     */
-        //     if let Some(tag) = tags.get::<gst::tags::TrackNumber>() {
-        //         new.track_number = tag.get() as i32;
-        //     }
-        //     if self.album_art_opt.is_none() {
-        //         //TODO: run in thread or async to avoid blocking UI?
-        //         if let Some(tag) = tags.get::<gst::tags::Image>() {
-        //             let sample = tag.get();
-        //             if let Some(buffer) = sample.buffer() {
-        //                 match buffer.map_readable() {
-        //                     Ok(buffer_map) => match image::guess_format(&buffer_map) {
-        //                         Ok(format) => {
-        //                             let suffix = format
-        //                                 .extensions_str()
-        //                                 .first()
-        //                                 .map(|extension| format!(".{extension}"))
-        //                                 .unwrap_or_default();
-        //                             match tempfile::Builder::new()
-        //                                 .prefix(&format!("cosmic-player.pid{}.", process::id()))
-        //                                 .suffix(&suffix)
-        //                                 .tempfile()
-        //                             {
-        //                                 Ok(album_art) => {
-        //                                     match fs::write(album_art.path(), &*buffer_map) {
-        //                                         Ok(()) => self.album_art_opt = Some(album_art),
-        //                                         Err(err) => {
-        //                                             log::warn!(
-        //                                                 "failed to write temporary image: {}",
-        //                                                 err
-        //                                             );
-        //                                         }
-        //                                     }
-        //                                 }
-        //                                 Err(err) => {
-        //                                     log::warn!("failed to create temporary image: {}", err);
-        //                                 }
-        //                             }
-        //                         }
-        //                         Err(err) => {
-        //                             log::warn!("failed to recognize image format: {}", err);
-        //                         }
-        //                     },
-        //                     Err(err) => {
-        //                         log::warn!("failed to map image buffer: {}", err);
-        //                     }
-        //                 }
-        //             }
-        //         }
-        //     }
-        //     if let Some(album_art) = &self.album_art_opt {
-        //         new.album_art_opt = url::Url::from_file_path(album_art.path()).ok();
-        //     }
-        // }
         if let Some((old, _, tx)) = &mut self.mpris_opt
             && new != **old
         {
@@ -1126,12 +1073,12 @@ impl Jams {
             let mut new = MprisState {
                 fullscreen: false,
                 position_micros: self.seek_position.as_micros() as i64,
-                paused: true,
+                paused: false,
                 volume: 1.0,
                 repeat_state: RepeatState::Disabled,
             };
 
-            if self.global_play_state == PlayState::Paused {
+            if self.global_play_state == PlayState::Paused || self.global_play_state == PlayState::Idle  {
                 new.paused = true;
             }
 
