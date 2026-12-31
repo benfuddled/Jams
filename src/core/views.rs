@@ -1,13 +1,12 @@
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Arc;
 use cosmic::theme;
 use cosmic::iced::alignment::Horizontal;
-use cosmic::iced::{Alignment, Border, Color, ContentFit, Length, Padding, Pixels, Radius, Size, Vector};
-use cosmic::{widget, Element, Theme};
+use cosmic::iced::{Alignment, Color, ContentFit, Length, Padding, Pixels, Radius, Size, Vector};
+use cosmic::{widget, Element};
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit};
 use cosmic::theme::Button;
-use cosmic::widget::{button, canvas, container, icon, image, responsive, scrollable, text, Column, Container, Grid, Image, Row};
+use cosmic::widget::{button, icon, image, responsive, scrollable, text, Column, Container, Grid, Image, Row};
 use cosmic::widget::button::Style;
 use cosmic::widget::image::{FilterMethod, Handle};
 use uuid::Uuid;
