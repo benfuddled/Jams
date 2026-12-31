@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::fl;
+pub(crate) use crate::{fl, Message, MprisEvent, MprisMeta, MprisState, RepeatState};
 use cosmic::app::{Core, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self};
@@ -17,11 +17,13 @@ use std::time::{Duration, Instant};
 use crate::icon_cache::IconCache;
 use cosmic::dialog::file_chooser::{self};
 use cosmic::iced::keyboard::Key;
+use mpris_server::{Player, Time, zbus::Result};
 use url::Url;
 
 use gstreamer as gst;
 use gstreamer::ClockTime;
 use gstreamer_play as gst_play;
+use tokio::sync::mpsc;
 use crate::core::library;
 use crate::core::library::{Album, Artist, AudioFile, Library};
 use crate::core::views::{album_grid, album_tracklist, artist_grid, tracklist};
@@ -59,7 +61,13 @@ pub struct Jams {
     album_view_options: AlbumViewOptions,
     artist_view_options: ArtistViewOptions,
     /// New stuff for refactor
-    library: Library
+    library: Library,
+    mpris_meta: MprisMeta,
+    mpris_opt: Option<(
+        Box<MprisMeta>,
+        MprisState,
+        mpsc::UnboundedSender<MprisEvent>,
+    )>,
 }
 
 pub struct GStreamerPlayer {
@@ -93,39 +101,6 @@ pub enum ArtistSubView {
     Profile
 }
 
-/// This is the enum that contains all the possible variants that your application will need to transmit messages.
-/// This is used to communicate between the different parts of your application.
-/// If your application does not need to send messages, you can use an empty enum or `()`.
-#[derive(Debug, Clone)]
-pub enum Message {
-    LaunchUrl(String),
-    ToggleContextPage(ContextPage),
-    Cancelled,
-    CloseError,
-    Error(String),
-    FileRead(Url, String),
-    OpenError(Arc<file_chooser::Error>),
-    AddFolder,
-    AddSongsToLibrary(Url),
-    StartPlayingNewTrack(Uuid),
-    PauseCurrentTrack,
-    ResumeCurrentTrack,
-    WatchTick(Instant),
-    Scrub(u8),
-    SkipNext,
-    SkipPrev,
-    SearchExpand,
-    SearchInput(String),
-    DebugStub,
-    SearchMinimize,
-    SaveLibraryLocation,
-    ResetLibraryLocation,
-    ReOpenLibraryLocation,
-    ToggleCurrentTrack,
-    SelectAlbum(Uuid),
-    SelectArtist(Uuid)
-}
-
 /// Identifies a page in the application.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -135,7 +110,7 @@ pub enum Page {
     Artists,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub enum PlayState {
     #[default]
     Idle,
@@ -251,6 +226,13 @@ impl Application for Jams {
 
         let global_play_state: PlayState = PlayState::default();
 
+        let mpris_controller = Player::builder("Test.Jams")
+            .can_play(true)
+            .can_pause(true)
+            .can_go_next(true)
+            .can_go_previous(true)
+            .build();
+
         let mut app = Jams {
             core,
             context_page: ContextPage::default(),
@@ -272,7 +254,9 @@ impl Application for Jams {
             artist_view_options: ArtistViewOptions {
                 selected_artist_id: None,
                 sub_view_current: ArtistSubView::Grid,
-            }
+            },
+            mpris_meta: MprisMeta::default(),
+            mpris_opt: None,
         };
 
         let command = app.update_titles();
@@ -405,7 +389,7 @@ impl Application for Jams {
                 match key {
                     Key::Named(keyboard::key::Named::Enter) => {
                         println!("Enter pressed!");
-                        Some(Message::ToggleCurrentTrack)
+                        Some(Message::PlayPause)
                     }
                     Key::Character(_) => {
                         None
@@ -574,7 +558,7 @@ impl Application for Jams {
                 self.global_play_state = PlayState::Playing;
             }
 
-            Message::ToggleCurrentTrack => {
+            Message::PlayPause => {
                 self.last_tick = Instant::now();
                 match self.global_play_state {
                     PlayState::Idle => {}
@@ -687,6 +671,11 @@ impl Application for Jams {
             }
             Message::DebugStub => {
                 println!("This action doesn't do anything right now.");
+            }
+            Message::MprisChannel(meta, state, tx) => {
+                self.mpris_opt = Some((meta, state, tx));
+                self.update_mpris_meta();
+                self.update_mpris_state();
             }
         }
         Task::none()
@@ -1032,5 +1021,124 @@ impl Jams {
         self.audio_player
             .player
             .seek(ClockTime::from_seconds(pos as u64));
+    }
+
+    fn update_mpris_meta(&mut self) {
+        // let mut new = MprisMeta {
+        //     //TODO: clear url_opt when file is closed
+        //     url_opt: self.flags.url_opt.clone(),
+        //     duration_micros: (self * 1_000_000.0) as i64,
+        //     ..Default::default()
+        // };
+        let mut new = MprisMeta::default();
+        if self.global_play_state != PlayState::Idle {
+
+        }
+
+
+        //TODO: use any other stream tags?
+        // if let Some(tags) = self.audio_tags.first() {
+        //     log::info!("{:#?}", tags);
+        //     if let Some(tag) = tags.get::<gst::tags::Album>() {
+        //         new.album = tag.get().into();
+        //     }
+        //     if let Some(tag) = tags.get::<gst::tags::AlbumArtist>() {
+        //         new.album_artist = tag.get().into();
+        //     }
+        //     if let Some(tag) = tags.get::<gst::tags::DateTime>() {
+        //         new.album_year_opt = Some(tag.get().year());
+        //     }
+        //     if let Some(tag) = tags.get::<gst::tags::Artist>() {
+        //         //TODO: how are multiple artists handled by gstreamer?
+        //         new.artists = vec![tag.get().into()];
+        //     }
+        //     if let Some(tag) = tags.get::<gst::tags::Title>() {
+        //         new.title = tag.get().into();
+        //     }
+        //     /*TODO: no gstreamer tag
+        //     if let Some(tag) = tags.get::<gst::tags::DiscNumber>() {
+        //         new.disc_number = tag.get();
+        //     }
+        //     */
+        //     if let Some(tag) = tags.get::<gst::tags::TrackNumber>() {
+        //         new.track_number = tag.get() as i32;
+        //     }
+        //     if self.album_art_opt.is_none() {
+        //         //TODO: run in thread or async to avoid blocking UI?
+        //         if let Some(tag) = tags.get::<gst::tags::Image>() {
+        //             let sample = tag.get();
+        //             if let Some(buffer) = sample.buffer() {
+        //                 match buffer.map_readable() {
+        //                     Ok(buffer_map) => match image::guess_format(&buffer_map) {
+        //                         Ok(format) => {
+        //                             let suffix = format
+        //                                 .extensions_str()
+        //                                 .first()
+        //                                 .map(|extension| format!(".{extension}"))
+        //                                 .unwrap_or_default();
+        //                             match tempfile::Builder::new()
+        //                                 .prefix(&format!("cosmic-player.pid{}.", process::id()))
+        //                                 .suffix(&suffix)
+        //                                 .tempfile()
+        //                             {
+        //                                 Ok(album_art) => {
+        //                                     match fs::write(album_art.path(), &*buffer_map) {
+        //                                         Ok(()) => self.album_art_opt = Some(album_art),
+        //                                         Err(err) => {
+        //                                             log::warn!(
+        //                                                 "failed to write temporary image: {}",
+        //                                                 err
+        //                                             );
+        //                                         }
+        //                                     }
+        //                                 }
+        //                                 Err(err) => {
+        //                                     log::warn!("failed to create temporary image: {}", err);
+        //                                 }
+        //                             }
+        //                         }
+        //                         Err(err) => {
+        //                             log::warn!("failed to recognize image format: {}", err);
+        //                         }
+        //                     },
+        //                     Err(err) => {
+        //                         log::warn!("failed to map image buffer: {}", err);
+        //                     }
+        //                 }
+        //             }
+        //         }
+        //     }
+        //     if let Some(album_art) = &self.album_art_opt {
+        //         new.album_art_opt = url::Url::from_file_path(album_art.path()).ok();
+        //     }
+        // }
+        if let Some((old, _, tx)) = &mut self.mpris_opt
+            && new != **old
+        {
+            **old = new.clone();
+            let _ = tx.send(MprisEvent::Meta(Box::new(new.clone())));
+        }
+        self.mpris_meta = new;
+    }
+
+    fn update_mpris_state(&mut self) {
+        if let Some((_, old, tx)) = &mut self.mpris_opt {
+            let mut new = MprisState {
+                fullscreen: false,
+                position_micros: self.seek_position.as_micros() as i64,
+                paused: true,
+                volume: 1.0,
+                repeat_state: RepeatState::Disabled,
+            };
+
+            if self.global_play_state == PlayState::Paused {
+                new.paused = true;
+            }
+
+            if new != *old {
+                *old = new.clone();
+                let _ = tx.send(MprisEvent::State(new));
+            }
+        }
     }
 }

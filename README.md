@@ -31,7 +31,7 @@ A music player for the COSMIC desktop that you might want to use some day.
 
 ## Dependencies
 
-### Pop!_OS/Ubuntu/Debian
+### Pop!_OS/Ubuntu
 
 ```
 libxkbcommon-dev
@@ -39,5 +39,6 @@ libgstreamer1.0-dev
 librust-gstreamer-video-dev
 libasound2-dev
 librust-gstreamer-play-dev
+libdbus-1-dev
 ```
 

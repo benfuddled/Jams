@@ -10,7 +10,8 @@ use cosmic::widget::{button, icon, image, responsive, scrollable, text, Column, 
 use cosmic::widget::button::Style;
 use cosmic::widget::image::{FilterMethod, Handle};
 use uuid::Uuid;
-use crate::app::{Message, PlayState};
+use crate::app::{PlayState};
+use crate::{Message};
 use crate::core::library::{Artist, Album, AudioFile, Library};
 
 pub fn album_grid<'a>(albums: Vec<Album>) -> Element<'a, Message> {
