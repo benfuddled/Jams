@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::fl;
-use cosmic::app::{context_drawer, Core, Task};
+use cosmic::app::{Core, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
-use cosmic::iced::event::{self, Event};
+use cosmic::iced::event::{self};
 use cosmic::iced::{keyboard, time, Alignment, Length, Subscription};
 use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider};
 use uuid::Uuid;
@@ -14,10 +14,8 @@ use std::path::Path;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use cosmic::cosmic_theme::Spacing;
 use crate::icon_cache::IconCache;
 use cosmic::dialog::file_chooser::{self};
-use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit};
 use cosmic::iced::keyboard::Key;
 use url::Url;
 
@@ -208,11 +206,6 @@ impl Application for Jams {
         &mut self.core
     }
 
-    /// Instructs the cosmic runtime to use this model as the nav bar model.
-    fn nav_model(&self) -> Option<&nav_bar::Model> {
-        Some(&self.nav)
-    }
-
     /// This is the entry point of your application, it is where you initialize your application.
     ///
     /// Any work that needs to be done before the application starts should be done here.
@@ -287,8 +280,19 @@ impl Application for Jams {
         (app, command)
     }
 
+    /// Display a context drawer if the context page is requested.
+    fn context_drawer(&self) -> widget::ContextDrawer<'_, Message> {
+        match &self.context_page {
+            ContextPage::About => widget::context_drawer(
+                self.about(),
+                Message::ToggleContextPage(ContextPage::About),
+            )
+                .title(fl!("about")),
+        }
+    }
+
     /// Elements to pack at the start of the header bar.
-    fn header_start(&self) -> Vec<Element<Self::Message>> {
+    fn header_start(&self) -> Vec<Element<'_, Self::Message>> {
         let menu_bar = menu::bar(vec![
             menu::Tree::with_children(
                 RcElementWrapper::new(menu::root(fl!("view")).into()),
@@ -326,7 +330,7 @@ impl Application for Jams {
         vec![menu_bar.into()]
     }
 
-    fn header_end(&self) -> Vec<Element<Self::Message>> {
+    fn header_end(&self) -> Vec<Element<'_, Self::Message>> {
         let mut elements = Vec::with_capacity(1);
 
         if self.search_expanded {
@@ -352,265 +356,29 @@ impl Application for Jams {
         elements
     }
 
-    /// This is the main view of your application, it is the root of your widget tree.
-    ///
-    /// The `Element` type is used to represent the visual elements of your application,
-    /// it has a `Message` associated with it, which dictates what type of message it can send.
-    ///
-    /// To get a better sense of which widgets are available, check out the `widget` module.
-    fn view(&self) -> Element<Self::Message> {
-        // self.nav.text() - pass it a nav item from the model to get its text
-        //println!("{:?}", self.nav.active()); // - get currently active nav
-        // println!("{:?}", self
-        //     .nav
-        //     .active_data::<String>()
-        //     .map_or("No page selected", String::as_str));
-        //println!("{:?}", self.nav.text(self.nav.active()));
-        let mut window_col = Column::new().spacing(10);
+    /// Instructs the cosmic runtime to use this model as the nav bar model.
+    fn nav_model(&self) -> Option<&nav_bar::Model> {
+        Some(&self.nav)
+    }
 
-        // https://hermanradtke.com/2015/06/22/effectively-using-iterators-in-rust.html/
-        if &self.library.files.len() > &0 {
-            let mut controls_row = Row::new()
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .height(Length::Fill);
-
-            //let controls_button_prev_txt = text("Previous");
-            let controls_prev_button =
-                button::icon(icon::from_name("media-skip-backward-symbolic"))
-                    .icon_size(16)
-                    .on_press(Message::SkipPrev);
-
-            controls_row = controls_row.push(controls_prev_button);
-
-            match &self.global_play_state {
-                PlayState::Playing => {
-                    //let controls_button_txt = text("Pause");
-                    let controls_pause_button =
-                        button::icon(icon::from_name("media-playback-pause-symbolic"))
-                            .icon_size(24)
-                            .padding([15, 15, 15, 15])
-                            .class(cosmic::style::Button::Suggested)
-                            .on_press(Message::PauseCurrentTrack);
-
-                    controls_row = controls_row.push(controls_pause_button);
+    /// Called when a nav item is selected.
+    fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Self::Message> {
+        if self.nav.active() == id {
+            match self.nav.data::<Page>(id) {
+                Some(Page::Albums) => {
+                    self.album_view_options.sub_view_current = AlbumSubView::Grid;
                 }
-                PlayState::Paused => {
-                    //let controls_button_txt = text("Play");
-                    let controls_pause_button =
-                        button::icon(icon::from_name("media-playback-start-symbolic"))
-                            .icon_size(24)
-                            .padding([15, 15, 15, 15])
-                            .class(cosmic::style::Button::Suggested)
-                            .on_press(Message::ResumeCurrentTrack);
-
-                    controls_row = controls_row.push(controls_pause_button);
+                Some(Page::Artists) => {
+                    self.artist_view_options.sub_view_current = ArtistSubView::Grid;
                 }
-                PlayState::Idle => {
-                    //let controls_button_txt = text("This Button Is Disabled");
-                    let controls_pause_button =
-                        button::icon(icon::from_name("media-playback-start-symbolic"))
-                            .icon_size(24)
-                            .padding([15, 15, 15, 15])
-                            .class(cosmic::style::Button::Icon);
-
-                    controls_row = controls_row.push(controls_pause_button);
-                }
+                _ => {}
             }
-
-            //let controls_button_next_txt = text("Next");
-            let controls_next_button = button::icon(icon::from_name("media-skip-forward-symbolic"))
-                .icon_size(16)
-                .on_press(Message::SkipNext);
-
-            let controls_row = controls_row.push(controls_next_button);
-
-            let mut controls_col = Column::new()
-                .push(controls_row)
-                .height(Length::Fixed(110.0))
-                .width(Length::Fill)
-                .align_x(Alignment::Center);
-
-            let min_seek_position = self.seek_position.as_secs() / 60;
-            let sec_seek_position = self.seek_position.as_secs() % 60;
-
-            let min_duration = self.current_track_duration.as_secs() / 60;
-            let sec_duration = self.current_track_duration.as_secs() % 60;
-
-            //println!("{} : {}", min_seek_position, sec_seek_position);
-
-            //let pos = self.seek_position.as_secs().to_string();
-            //https://stackoverflow.com/questions/66666348/println-to-print-a-2-digit-integer
-            let pos = format!("{}:{:02}", min_seek_position, sec_seek_position);
-            //let total = self.current_track_duration.as_secs().to_string();
-            let total = format!("{}:{:02}", min_duration, sec_duration);
-
-            //println!("{}", self.seek_position.as_secs());
-
-            let pos_txt = text(pos).size(18);
-            let progress_scrubber = slider(0..=100, self.scrub_value, Message::Scrub).width(250);
-            let total_txt = text(total).size(18);
-
-            let timing_row = Row::new()
-                .spacing(5)
-                .align_y(Alignment::Center)
-                .push(pos_txt)
-                .push(progress_scrubber)
-                .push(total_txt);
-
-            controls_col = controls_col.push(timing_row);
-
-            let controls_container = Container::new(controls_col);
-
-            // PORT ISSUE
-            //Container::new(controls_col).class(cosmic::style::Container::ContextDrawer);
-
-            // TODO: Improve performance when rendering pages (specifically albums)
-            if self.nav.text(self.nav.active()) == Option::from("All Music") {
-                let tracks = tracklist(&self.library.files, &self.search_term, self.library.current_track_id, &self.global_play_state);
-
-                let scroll_list = scrollable(tracks)
-                    .height(Length::Fill)
-                    .width(Length::Fill);
-
-                let scroll_container = Container::new(scroll_list)
-                    .height(Length::Fill)
-                    .width(Length::Fill);
-
-                window_col = window_col.push(scroll_container);
-            } else if self.nav.text(self.nav.active()) == Option::from("Albums") {
-                let filtered_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
-                    self.search_term.is_empty() ||
-                    album.album.to_lowercase().contains(&self.search_term.to_lowercase()) ||
-                        album
-                            .album_artist
-                            .to_lowercase()
-                            .contains(&self.search_term.to_lowercase())
-                }).cloned().collect();
-
-                let el: Element<Message> = match self.album_view_options.sub_view_current {
-                    AlbumSubView::Grid => {
-                        album_grid(filtered_albums)
-                    }
-                    AlbumSubView::Single => {
-                        let album = self.library.albums.iter().find(|album| {
-                            album.id == self.album_view_options.selected_album_id.unwrap()
-                        }).unwrap();
-
-                        album_tracklist(&self.library, album.id, &self.global_play_state)
-                    }
-                };
-
-                let scroll_list = scrollable(el)
-                    .height(Length::Fill)
-                    .width(Length::Fill);
-
-                let scroll_container = Container::new(scroll_list)
-                    .height(Length::Fill)
-                    .width(Length::Fill);
-
-                window_col = window_col.push(scroll_container);
-            } else if self.nav.text(self.nav.active()) == Option::from("Artists") {
-                // TODO add conditions to display artists that have songs or albums that match the search filter
-                let filtered_artists: Vec<Artist> = self.library.artists.iter().filter(|artist| {
-                    self.search_term.is_empty() ||
-                        artist.name.to_lowercase().contains(&self.search_term.to_lowercase())
-                }).cloned().collect();
-
-                let el: Element<Message> = match self.artist_view_options.sub_view_current {
-                    ArtistSubView::Grid => {
-                        artist_grid(filtered_artists)
-                    }
-                    ArtistSubView::Profile => {
-
-                        let artist = self.library.artists.iter().find(|a| {
-                            a.id == self.artist_view_options.selected_artist_id.unwrap()
-                        }).unwrap();
-
-                        let title = text::title1(&artist.name);
-
-                        let artist_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
-                            artist.albums.contains(&album.id)
-                        }).cloned().collect();
-
-                        let albums = album_grid(artist_albums);
-
-                        let artist_tracks: Vec<AudioFile> = self.library.files.iter().filter(|track| {
-                            artist.tracks.contains(&track.id)
-                        }).cloned().collect();
-
-                        let tracklist = tracklist(&artist_tracks, &String::from(""), self.library.current_track_id, &self.global_play_state);
-
-                        let title_col = Column::new().width(Length::Fill)
-                            .push(title)
-                            .push(divider::horizontal::default());
-
-                        Column::new().width(Length::Fill)
-                            .push(title_col)
-                            .push(albums)
-                            .push(tracklist)
-                            .spacing(theme::spacing().space_s)
-                            .into()
-                    }
-                };
-
-                let scroll_list = scrollable(el)
-                    .height(Length::Fill)
-                    .width(Length::Fill);
-
-                let scroll_container = Container::new(scroll_list)
-                    .height(Length::Fill)
-                    .width(Length::Fill);
-
-                window_col = window_col.push(scroll_container);
-            }
-            window_col = window_col.push(controls_container);
-        } else {
-            let mut splash_screen = Column::new().align_x(Alignment::Center).spacing(15);
-
-            let title = widget::text::title1(fl!("welcome"))
-                .size(48)
-                .apply(widget::container)
-                .padding(0)
-                .width(Length::Fill)
-                .align_x(Horizontal::Center)
-                .align_y(Vertical::Center);
-
-            let subtitle = text::title2(fl!("spelled-out"))
-                .size(18)
-                .font(cosmic::font::mono())
-                .line_height(
-                    cosmic::iced::daemon::program::graphics::core::text::LineHeight::Relative(2.5),
-                );
-
-            let mut titles = Column::new().align_x(Alignment::Center);
-
-            titles = titles.push(title);
-            titles = titles.push(subtitle);
-
-            splash_screen = splash_screen.push(titles);
-
-            //let txt_open = text(fl!("add-folder")).size(20);
-            // let txt_open_container = Container::new(txt_open).center_x();
-            let btn_open = button::link(fl!("add-folder"))
-                .font_size(20)
-                .class(cosmic::style::Button::Suggested)
-                .padding([16, 32])
-                .on_press(Message::AddFolder);
-
-            splash_screen = splash_screen.push(btn_open);
-
-            let mut splash_screen_container = Row::new()
-                .align_y(Alignment::Center)
-                .width(Length::Fill)
-                .height(Length::Fill);
-
-            splash_screen_container = splash_screen_container.push(splash_screen);
-
-            window_col = window_col.push(splash_screen_container);
+            return Task::none();
         }
 
-        window_col.into()
+        // Activate the page in the model.
+        self.nav.activate(id);
+        self.update_titles()
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -874,12 +642,10 @@ impl Application for Jams {
 
             Message::ToggleContextPage(context_page) => {
                 if self.context_page == context_page {
-                    // Close the context drawer if the toggled context page is the same.
-                    self.core.window.show_context = !self.core.window.show_context;
+                    self.core.toggle_show_context();
                 } else {
-                    // Open the context drawer to display the requested context page.
                     self.context_page = context_page;
-                    self.core.window.show_context = true;
+                    self.core.set_show_context(true);
                 }
             }
             Message::Scrub(value) => {
@@ -926,53 +692,279 @@ impl Application for Jams {
         Task::none()
     }
 
-    /// Display a context drawer if the context page is requested.
-    fn context_drawer(&self) -> Option<context_drawer::ContextDrawer<Self::Message>> {
-        if !self.core.window.show_context {
-            return None;
-        }
+    /// This is the main view of your application, it is the root of your widget tree.
+    ///
+    /// The `Element` type is used to represent the visual elements of your application,
+    /// it has a `Message` associated with it, which dictates what type of message it can send.
+    ///
+    /// To get a better sense of which widgets are available, check out the `widget` module.
+    fn view(&self) -> Element<'_, Self::Message> {
+        // self.nav.text() - pass it a nav item from the model to get its text
+        //println!("{:?}", self.nav.active()); // - get currently active nav
+        // println!("{:?}", self
+        //     .nav
+        //     .active_data::<String>()
+        //     .map_or("No page selected", String::as_str));
+        //println!("{:?}", self.nav.text(self.nav.active()));
+        let mut window_col = Column::new().spacing(10);
 
-        Some(match self.context_page {
-            ContextPage::About => context_drawer::context_drawer(
-                self.about(),
-                Message::ToggleContextPage(ContextPage::About),
-            )
-            .title(fl!("about")),
-        })
-    }
+        // https://hermanradtke.com/2015/06/22/effectively-using-iterators-in-rust.html/
+        if &self.library.files.len() > &0 {
+            let mut controls_row = Row::new()
+                .spacing(10)
+                .align_y(Alignment::Center)
+                .height(Length::Fill);
 
-    /// Called when a nav item is selected.
-    fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Self::Message> {
-        if self.nav.active() == id {
-            match self.nav.data::<Page>(id) {
-                Some(Page::Albums) => {
-                    self.album_view_options.sub_view_current = AlbumSubView::Grid;
+            //let controls_button_prev_txt = text("Previous");
+            let controls_prev_button =
+                button::icon(icon::from_name("media-skip-backward-symbolic"))
+                    .icon_size(16)
+                    .on_press(Message::SkipPrev);
+
+            controls_row = controls_row.push(controls_prev_button);
+
+            match &self.global_play_state {
+                PlayState::Playing => {
+                    //let controls_button_txt = text("Pause");
+                    let controls_pause_button =
+                        button::icon(icon::from_name("media-playback-pause-symbolic"))
+                            .icon_size(24)
+                            .padding([15, 15, 15, 15])
+                            .class(cosmic::style::Button::Suggested)
+                            .on_press(Message::PauseCurrentTrack);
+
+                    controls_row = controls_row.push(controls_pause_button);
                 }
-                Some(Page::Artists) => {
-                    self.artist_view_options.sub_view_current = ArtistSubView::Grid;
+                PlayState::Paused => {
+                    //let controls_button_txt = text("Play");
+                    let controls_pause_button =
+                        button::icon(icon::from_name("media-playback-start-symbolic"))
+                            .icon_size(24)
+                            .padding([15, 15, 15, 15])
+                            .class(cosmic::style::Button::Suggested)
+                            .on_press(Message::ResumeCurrentTrack);
+
+                    controls_row = controls_row.push(controls_pause_button);
                 }
-                _ => {}
+                PlayState::Idle => {
+                    //let controls_button_txt = text("This Button Is Disabled");
+                    let controls_pause_button =
+                        button::icon(icon::from_name("media-playback-start-symbolic"))
+                            .icon_size(24)
+                            .padding([15, 15, 15, 15])
+                            .class(cosmic::style::Button::Icon);
+
+                    controls_row = controls_row.push(controls_pause_button);
+                }
             }
-            return Task::none();
+
+            //let controls_button_next_txt = text("Next");
+            let controls_next_button = button::icon(icon::from_name("media-skip-forward-symbolic"))
+                .icon_size(16)
+                .on_press(Message::SkipNext);
+
+            let controls_row = controls_row.push(controls_next_button);
+
+            let mut controls_col = Column::new()
+                .push(controls_row)
+                .height(Length::Fixed(110.0))
+                .width(Length::Fill)
+                .align_x(Alignment::Center);
+
+            let min_seek_position = self.seek_position.as_secs() / 60;
+            let sec_seek_position = self.seek_position.as_secs() % 60;
+
+            let min_duration = self.current_track_duration.as_secs() / 60;
+            let sec_duration = self.current_track_duration.as_secs() % 60;
+
+            //println!("{} : {}", min_seek_position, sec_seek_position);
+
+            //let pos = self.seek_position.as_secs().to_string();
+            //https://stackoverflow.com/questions/66666348/println-to-print-a-2-digit-integer
+            let pos = format!("{}:{:02}", min_seek_position, sec_seek_position);
+            //let total = self.current_track_duration.as_secs().to_string();
+            let total = format!("{}:{:02}", min_duration, sec_duration);
+
+            //println!("{}", self.seek_position.as_secs());
+
+            let pos_txt = text(pos).size(18);
+            let progress_scrubber = slider(0..=100, self.scrub_value, Message::Scrub).width(250);
+            let total_txt = text(total).size(18);
+
+            let timing_row = Row::new()
+                .spacing(5)
+                .align_y(Alignment::Center)
+                .push(pos_txt)
+                .push(progress_scrubber)
+                .push(total_txt);
+
+            controls_col = controls_col.push(timing_row);
+
+            let controls_container = Container::new(controls_col);
+
+            // PORT ISSUE
+            //Container::new(controls_col).class(cosmic::style::Container::ContextDrawer);
+
+            // TODO: Improve performance when rendering pages (specifically albums)
+            if self.nav.text(self.nav.active()) == Option::from("All Music") {
+                let tracks = tracklist(&self.library.files, &self.search_term, self.library.current_track_id, &self.global_play_state);
+
+                let scroll_list = scrollable(tracks)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                let scroll_container = Container::new(scroll_list)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                window_col = window_col.push(scroll_container);
+            } else if self.nav.text(self.nav.active()) == Option::from("Albums") {
+                let filtered_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
+                    self.search_term.is_empty() ||
+                    album.album.to_lowercase().contains(&self.search_term.to_lowercase()) ||
+                        album
+                            .album_artist
+                            .to_lowercase()
+                            .contains(&self.search_term.to_lowercase())
+                }).cloned().collect();
+
+                let el: Element<Message> = match self.album_view_options.sub_view_current {
+                    AlbumSubView::Grid => {
+                        album_grid(filtered_albums)
+                    }
+                    AlbumSubView::Single => {
+                        let album = self.library.albums.iter().find(|album| {
+                            album.id == self.album_view_options.selected_album_id.unwrap()
+                        }).unwrap();
+
+                        album_tracklist(&self.library, album.id, &self.global_play_state)
+                    }
+                };
+
+                let scroll_list = scrollable(el)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                let scroll_container = Container::new(scroll_list)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                window_col = window_col.push(scroll_container);
+            } else if self.nav.text(self.nav.active()) == Option::from("Artists") {
+                // TODO add conditions to display artists that have songs or albums that match the search filter
+                let filtered_artists: Vec<Artist> = self.library.artists.iter().filter(|artist| {
+                    self.search_term.is_empty() ||
+                        artist.name.to_lowercase().contains(&self.search_term.to_lowercase())
+                }).cloned().collect();
+
+                let el: Element<Message> = match self.artist_view_options.sub_view_current {
+                    ArtistSubView::Grid => {
+                        artist_grid(filtered_artists)
+                    }
+                    ArtistSubView::Profile => {
+
+                        let artist = self.library.artists.iter().find(|a| {
+                            a.id == self.artist_view_options.selected_artist_id.unwrap()
+                        }).unwrap();
+
+                        let title = text::title1(&artist.name);
+
+                        let artist_albums: Vec<Album> = self.library.albums.iter().filter(|album| {
+                            artist.albums.contains(&album.id)
+                        }).cloned().collect();
+
+                        let albums = album_grid(artist_albums);
+
+                        let artist_tracks: Vec<AudioFile> = self.library.files.iter().filter(|track| {
+                            artist.tracks.contains(&track.id)
+                        }).cloned().collect();
+
+                        let tracklist = tracklist(&artist_tracks, &String::from(""), self.library.current_track_id, &self.global_play_state);
+
+                        let title_col = Column::new().width(Length::Fill)
+                            .push(title)
+                            .push(divider::horizontal::default());
+
+                        Column::new().width(Length::Fill)
+                            .push(title_col)
+                            .push(albums)
+                            .push(tracklist)
+                            .spacing(theme::spacing().space_s)
+                            .into()
+                    }
+                };
+
+                let scroll_list = scrollable(el)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                let scroll_container = Container::new(scroll_list)
+                    .height(Length::Fill)
+                    .width(Length::Fill);
+
+                window_col = window_col.push(scroll_container);
+            }
+            window_col = window_col.push(controls_container);
+        } else {
+            let mut splash_screen = Column::new().align_x(Alignment::Center).spacing(15);
+
+            let title = text::title1(fl!("welcome"))
+                .size(48)
+                .apply(widget::container)
+                .padding(0)
+                .width(Length::Fill)
+                .align_x(Horizontal::Center)
+                .align_y(Vertical::Center);
+
+            let subtitle = text::title2(fl!("spelled-out"))
+                .size(18)
+                .font(cosmic::font::mono())
+                .line_height(
+                    cosmic::iced::daemon::program::graphics::core::text::LineHeight::Relative(2.5),
+                );
+
+            let mut titles = Column::new().align_x(Alignment::Center);
+
+            titles = titles.push(title);
+            titles = titles.push(subtitle);
+
+            splash_screen = splash_screen.push(titles);
+
+            //let txt_open = text(fl!("add-folder")).size(20);
+            // let txt_open_container = Container::new(txt_open).center_x();
+            let btn_open = button::link(fl!("add-folder"))
+                .font_size(20)
+                .class(cosmic::style::Button::Suggested)
+                .padding([16, 32])
+                .on_press(Message::AddFolder);
+
+            splash_screen = splash_screen.push(btn_open);
+
+            let mut splash_screen_container = Row::new()
+                .align_y(Alignment::Center)
+                .width(Length::Fill)
+                .height(Length::Fill);
+
+            splash_screen_container = splash_screen_container.push(splash_screen);
+
+            window_col = window_col.push(splash_screen_container);
         }
 
-        // Activate the page in the model.
-        self.nav.activate(id);
-        self.update_titles()
+        window_col.into()
     }
 }
 
 impl Jams {
     /// The about page for this app.
-    pub fn about(&self) -> Element<Message> {
-        let cosmic_theme::Spacing { space_xxs, .. } = theme::active().cosmic().spacing;
+    pub fn about(&self) -> Element<'_, Message> {
+        let cosmic_theme::Spacing { space_xxs: _, .. } = theme::active().cosmic().spacing;
 
         let icon = widget::svg(widget::svg::Handle::from_memory(
             &include_bytes!("../res/icons/hicolor/128x128/apps/com.example.CosmicAppTemplate.svg")
                 [..],
         ));
 
-        let title = widget::text::title3(fl!("app-title"));
+        let title = text::title3(fl!("app-title"));
 
         let link = widget::button::link(REPOSITORY)
             .on_press(Message::LaunchUrl(REPOSITORY.to_string()))
