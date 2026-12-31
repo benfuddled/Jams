@@ -255,6 +255,16 @@ impl AlbumById for Library {
     }
 }
 
+pub trait TrackById {
+    fn track_by_id(&self, id: Uuid) -> Option<&AudioFile>;
+}
+
+impl TrackById for Library {
+    fn track_by_id(&self, id: Uuid) -> Option<&AudioFile> {
+        self.files.iter().find(|file| file.id == id)
+    }
+}
+
 pub fn restore_library() -> Library {
     match ProjectDirs::from("com", "benfuddled",  "Jams") {
         Some(proj_dirs) => {
