@@ -420,6 +420,7 @@ impl Application for Jams {
 
                     let now_playing_preview = Row::new()
                         .align_y(Alignment::Center)
+                        .width(Length::Fill)
                         .spacing(space_xs)
                         .push(cover_container)
                         .push(now_playing_text);
@@ -429,14 +430,19 @@ impl Application for Jams {
 
             }
             PlayState::Idle => {
-                // do nothing
+                footer_flex_items.push(space().width(Length::Fill).into());
             }
         }
 
         footer_flex_items.push(controls_col.into());
 
+        // TODO fill this out with other playback controls
+        footer_flex_items.push(space().width(Length::Fill).into());
+
         let footer_row = flex_row(footer_flex_items)
-            .align_items(Alignment::Center);
+            .width(Length::Fill)
+            .align_items(Alignment::Center)
+            .justify_items(Alignment::Center);
 
         let footer_container = Container::new(footer_row)
             .apply(widget::layer_container)
