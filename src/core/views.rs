@@ -55,35 +55,27 @@ pub fn album_grid<'a>(albums: Vec<Album>) -> Element<'a, Message> {
                 .width(Length::Fill)
                 .spacing(Pixels::from(5.0));
 
-            let album_front_cover: Image = match &album.cover_art_path {
+            let cover_handle: Handle = match &album.cover_art_path {
                 None => {
-                    let blank_album_image_handle: Handle = match cosmic::theme::is_dark() {
-                        true => {
-                            image::Handle::from_path(Path::new("./res/graphics/album-dark-mode.png"))
-                        }
-                        false => {
-                            image::Handle::from_path(Path::new("./res/graphics/album-light-mode.png"))
-                        }
-                    };
-
-                    image(blank_album_image_handle)
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .border_radius(Radius::new(5.0))
-                        .filter_method(FilterMethod::Linear)
-                        .content_fit(ContentFit::Fill)
+                    if theme::is_dark() {
+                        Handle::from_bytes(BLANK_ALBUM_DARK)
+                    } else {
+                        Handle::from_bytes(BLANK_ALBUM_LIGHT)
+                    }
                 }
                 Some(path) => {
-                    image(path.clone())
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .border_radius(Radius::new(5.0))
-                        .filter_method(FilterMethod::Linear)
-                        .content_fit(ContentFit::Fill)
+                    Handle::from_path(path)
                 }
             };
 
-            let album_cover_container = Container::new(album_front_cover)
+            let cover_image = image(cover_handle)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .border_radius(theme::active().cosmic().corner_radii.radius_s)
+                .filter_method(FilterMethod::Linear)
+                .content_fit(ContentFit::Fill);
+
+            let album_cover_container = Container::new(cover_image)
                 .width(Length::Fixed(album_size))
                 .height(Length::Fixed(album_size));
 
