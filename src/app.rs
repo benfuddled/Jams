@@ -5,7 +5,7 @@ use cosmic::app::{Core, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self};
 use cosmic::iced::{keyboard, time, Alignment, Length, Subscription};
-use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider};
+use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider, container};
 use uuid::Uuid;
 use cosmic::{cosmic_theme, iced, theme, Application, ApplicationExt, Apply, Element};
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use crate::icon_cache::IconCache;
 use cosmic::dialog::file_chooser::{self};
 use cosmic::iced::keyboard::Key;
-use mpris_server::{Player, Time, zbus::Result};
+use mpris_server::{Player, zbus::Result};
 use url::Url;
 
 use gstreamer as gst;
@@ -273,6 +273,116 @@ impl Application for Jams {
             )
                 .title(fl!("about")),
         }
+    }
+
+    fn footer(&self) -> Option<Element<'_, Message>> {
+        if self.library.files.len() < 1 {
+            return None;
+        }
+
+        let cosmic_theme::Spacing {
+            space_xxs,
+            space_xs,
+            space_s,
+            ..
+        } = theme::spacing();
+
+        let mut controls_row = Row::new()
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .height(Length::Fill);
+
+        //let controls_button_prev_txt = text("Previous");
+        let controls_prev_button =
+            button::icon(icon::from_name("media-skip-backward-symbolic"))
+                .icon_size(16)
+                .on_press(Message::SkipPrev);
+
+        controls_row = controls_row.push(controls_prev_button);
+
+        match &self.global_play_state {
+            PlayState::Playing => {
+                //let controls_button_txt = text("Pause");
+                let controls_pause_button =
+                    button::icon(icon::from_name("media-playback-pause-symbolic"))
+                        .icon_size(24)
+                        .padding([15, 15, 15, 15])
+                        .class(cosmic::style::Button::Suggested)
+                        .on_press(Message::PauseCurrentTrack);
+
+                controls_row = controls_row.push(controls_pause_button);
+            }
+            PlayState::Paused => {
+                //let controls_button_txt = text("Play");
+                let controls_pause_button =
+                    button::icon(icon::from_name("media-playback-start-symbolic"))
+                        .icon_size(24)
+                        .padding([15, 15, 15, 15])
+                        .class(cosmic::style::Button::Suggested)
+                        .on_press(Message::ResumeCurrentTrack);
+
+                controls_row = controls_row.push(controls_pause_button);
+            }
+            PlayState::Idle => {
+                //let controls_button_txt = text("This Button Is Disabled");
+                let controls_pause_button =
+                    button::icon(icon::from_name("media-playback-start-symbolic"))
+                        .icon_size(24)
+                        .padding([15, 15, 15, 15])
+                        .class(cosmic::style::Button::Icon);
+
+                controls_row = controls_row.push(controls_pause_button);
+            }
+        }
+
+        //let controls_button_next_txt = text("Next");
+        let controls_next_button = button::icon(icon::from_name("media-skip-forward-symbolic"))
+            .icon_size(16)
+            .on_press(Message::SkipNext);
+
+        let controls_row = controls_row.push(controls_next_button);
+
+        let mut controls_col = Column::new()
+            .push(controls_row)
+            .height(Length::Fixed(110.0))
+            .width(Length::Fill)
+            .align_x(Alignment::Center);
+
+        let min_seek_position = self.seek_position.as_secs() / 60;
+        let sec_seek_position = self.seek_position.as_secs() % 60;
+
+        let min_duration = self.current_track_duration.as_secs() / 60;
+        let sec_duration = self.current_track_duration.as_secs() % 60;
+
+        //println!("{} : {}", min_seek_position, sec_seek_position);
+
+        //let pos = self.seek_position.as_secs().to_string();
+        //https://stackoverflow.com/questions/66666348/println-to-print-a-2-digit-integer
+        let pos = format!("{}:{:02}", min_seek_position, sec_seek_position);
+        //let total = self.current_track_duration.as_secs().to_string();
+        let total = format!("{}:{:02}", min_duration, sec_duration);
+
+        //println!("{}", self.seek_position.as_secs());
+
+        let pos_txt = text::monotext(pos);
+        let progress_scrubber = slider(0..=100, self.scrub_value, Message::Scrub).width(250);
+        let total_txt = text::monotext(total);
+
+        let timing_row = Row::new()
+            .spacing(5)
+            .align_y(Alignment::Center)
+            .push(pos_txt)
+            .push(progress_scrubber)
+            .push(total_txt);
+
+        controls_col = controls_col.push(timing_row);
+
+        let controls_container = Container::new(controls_col)
+            .apply(widget::layer_container)
+            .padding([space_xxs, space_xs])
+            .layer(cosmic_theme::Layer::Primary);
+
+        Some(controls_container.into())
     }
 
     /// Elements to pack at the start of the header bar.
@@ -714,98 +824,6 @@ impl Application for Jams {
 
         // https://hermanradtke.com/2015/06/22/effectively-using-iterators-in-rust.html/
         if &self.library.files.len() > &0 {
-            let mut controls_row = Row::new()
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .height(Length::Fill);
-
-            //let controls_button_prev_txt = text("Previous");
-            let controls_prev_button =
-                button::icon(icon::from_name("media-skip-backward-symbolic"))
-                    .icon_size(16)
-                    .on_press(Message::SkipPrev);
-
-            controls_row = controls_row.push(controls_prev_button);
-
-            match &self.global_play_state {
-                PlayState::Playing => {
-                    //let controls_button_txt = text("Pause");
-                    let controls_pause_button =
-                        button::icon(icon::from_name("media-playback-pause-symbolic"))
-                            .icon_size(24)
-                            .padding([15, 15, 15, 15])
-                            .class(cosmic::style::Button::Suggested)
-                            .on_press(Message::PauseCurrentTrack);
-
-                    controls_row = controls_row.push(controls_pause_button);
-                }
-                PlayState::Paused => {
-                    //let controls_button_txt = text("Play");
-                    let controls_pause_button =
-                        button::icon(icon::from_name("media-playback-start-symbolic"))
-                            .icon_size(24)
-                            .padding([15, 15, 15, 15])
-                            .class(cosmic::style::Button::Suggested)
-                            .on_press(Message::ResumeCurrentTrack);
-
-                    controls_row = controls_row.push(controls_pause_button);
-                }
-                PlayState::Idle => {
-                    //let controls_button_txt = text("This Button Is Disabled");
-                    let controls_pause_button =
-                        button::icon(icon::from_name("media-playback-start-symbolic"))
-                            .icon_size(24)
-                            .padding([15, 15, 15, 15])
-                            .class(cosmic::style::Button::Icon);
-
-                    controls_row = controls_row.push(controls_pause_button);
-                }
-            }
-
-            //let controls_button_next_txt = text("Next");
-            let controls_next_button = button::icon(icon::from_name("media-skip-forward-symbolic"))
-                .icon_size(16)
-                .on_press(Message::SkipNext);
-
-            let controls_row = controls_row.push(controls_next_button);
-
-            let mut controls_col = Column::new()
-                .push(controls_row)
-                .height(Length::Fixed(110.0))
-                .width(Length::Fill)
-                .align_x(Alignment::Center);
-
-            let min_seek_position = self.seek_position.as_secs() / 60;
-            let sec_seek_position = self.seek_position.as_secs() % 60;
-
-            let min_duration = self.current_track_duration.as_secs() / 60;
-            let sec_duration = self.current_track_duration.as_secs() % 60;
-
-            //println!("{} : {}", min_seek_position, sec_seek_position);
-
-            //let pos = self.seek_position.as_secs().to_string();
-            //https://stackoverflow.com/questions/66666348/println-to-print-a-2-digit-integer
-            let pos = format!("{}:{:02}", min_seek_position, sec_seek_position);
-            //let total = self.current_track_duration.as_secs().to_string();
-            let total = format!("{}:{:02}", min_duration, sec_duration);
-
-            //println!("{}", self.seek_position.as_secs());
-
-            let pos_txt = text(pos).size(18);
-            let progress_scrubber = slider(0..=100, self.scrub_value, Message::Scrub).width(250);
-            let total_txt = text(total).size(18);
-
-            let timing_row = Row::new()
-                .spacing(5)
-                .align_y(Alignment::Center)
-                .push(pos_txt)
-                .push(progress_scrubber)
-                .push(total_txt);
-
-            controls_col = controls_col.push(timing_row);
-
-            let controls_container = Container::new(controls_col);
-
             // PORT ISSUE
             //Container::new(controls_col).class(cosmic::style::Container::ContextDrawer);
 
@@ -908,7 +926,6 @@ impl Application for Jams {
 
                 window_col = window_col.push(scroll_container);
             }
-            window_col = window_col.push(controls_container);
         } else {
             let mut splash_screen = Column::new().align_x(Alignment::Center).spacing(15);
 
