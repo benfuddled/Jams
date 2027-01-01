@@ -4,8 +4,8 @@ pub(crate) use crate::{fl, Message, MprisEvent, MprisMeta, MprisState, RepeatSta
 use cosmic::app::{Core, Task};
 use cosmic::iced::alignment::{Horizontal, Vertical};
 use cosmic::iced::event::{self};
-use cosmic::iced::{keyboard, time, Alignment, Length, Subscription};
-use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider, container};
+use cosmic::iced::{keyboard, time, Alignment, Length, Subscription, Padding, Radius, ContentFit};
+use cosmic::widget::{self, button, icon, menu, nav_bar, scrollable, slider, text, Column, Container, Row, RcElementWrapper, divider, container, FlexRow, flex_row, space, Image, image};
 use uuid::Uuid;
 use cosmic::{cosmic_theme, iced, theme, Application, ApplicationExt, Apply, Element};
 use std::collections::HashMap;
@@ -14,9 +14,13 @@ use std::path::Path;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use cosmic::cosmic_theme::{Font, Spacing};
 use crate::icon_cache::IconCache;
 use cosmic::dialog::file_chooser::{self};
+use cosmic::iced::font::Style;
 use cosmic::iced::keyboard::Key;
+use cosmic::iced::system::theme;
+use cosmic::widget::image::{FilterMethod, Handle};
 use mpris_server::{Player, zbus::Result};
 use url::Url;
 
@@ -24,6 +28,7 @@ use gstreamer as gst;
 use gstreamer::ClockTime;
 use gstreamer_play as gst_play;
 use tokio::sync::mpsc;
+use crate::{BLANK_ALBUM_DARK, BLANK_ALBUM_LIGHT};
 use crate::core::{library, mpris};
 use crate::core::library::{Album, AlbumById, Artist, AudioFile, Library, TrackById};
 use crate::core::views::{album_grid, album_tracklist, artist_grid, tracklist};
@@ -288,7 +293,7 @@ impl Application for Jams {
         } = theme::spacing();
 
         let mut controls_row = Row::new()
-            .spacing(10)
+            .spacing(space_xs)
             .align_y(Alignment::Center)
             .height(Length::Fill);
 
@@ -377,12 +382,74 @@ impl Application for Jams {
 
         controls_col = controls_col.push(timing_row);
 
-        let controls_container = Container::new(controls_col)
+        let mut footer_flex_items: Vec<Element<Message>> = Vec::new();
+
+        match &self.global_play_state {
+            PlayState::Playing | PlayState::Paused => {
+                if let Some(track) = self.library.track_by_id(self.library.current_track_id) {
+
+                    let now_playing_text = Column::new()
+                        .push(text::caption_heading(&track.track_title))
+                        .push(text::caption(&track.album))
+                        .push(text::caption(&track.album_artist));
+
+                    let cover_handle: Handle = match &track.cover_art_path {
+                        None => {
+                            if theme::is_dark() {
+                                Handle::from_bytes(BLANK_ALBUM_DARK)
+                            } else {
+                                Handle::from_bytes(BLANK_ALBUM_LIGHT)
+                            }
+                        }
+                        Some(path) => {
+                            Handle::from_path(path)
+                        }
+                    };
+
+                    let cover_image = image(cover_handle)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .border_radius(theme::active().cosmic().corner_radii.radius_s)
+                        .filter_method(FilterMethod::Linear)
+                        .content_fit(ContentFit::Fill);
+
+                    let cover_container = Container::new(cover_image)
+                        .class(theme::Container::Card)
+                        .width(Length::Fixed(100.0))
+                        .height(Length::Fixed(100.0));
+
+                    let now_playing_preview = Row::new()
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill)
+                        .spacing(space_xs)
+                        .push(cover_container)
+                        .push(now_playing_text);
+
+                    footer_flex_items.push(now_playing_preview.into());
+                }
+
+            }
+            PlayState::Idle => {
+                footer_flex_items.push(space().width(Length::Fill).into());
+            }
+        }
+
+        footer_flex_items.push(controls_col.into());
+
+        // TODO fill this out with other playback controls
+        footer_flex_items.push(space().width(Length::Fill).into());
+
+        let footer_row = flex_row(footer_flex_items)
+            .width(Length::Fill)
+            .align_items(Alignment::Center)
+            .justify_items(Alignment::Center);
+
+        let footer_container = Container::new(footer_row)
             .apply(widget::layer_container)
             .padding([space_xxs, space_xs])
             .layer(cosmic_theme::Layer::Primary);
 
-        Some(controls_container.into())
+        Some(footer_container.into())
     }
 
     /// Elements to pack at the start of the header bar.
