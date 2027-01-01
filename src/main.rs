@@ -15,6 +15,12 @@ mod app;
 mod core;
 mod icon_cache;
 
+pub const BLANK_ALBUM_DARK: &[u8] =
+    include_bytes!(".././res/graphics/album-dark-mode.png");
+
+pub const BLANK_ALBUM_LIGHT: &[u8] =
+    include_bytes!(".././res/graphics/album-light-mode.png");
+
 
 // TODO implement this in app logic. stub for mpris functionality.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

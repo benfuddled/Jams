@@ -46,7 +46,7 @@ pub struct AudioFile {
     date: String,
     saved_path: PathBuf,
     pub(crate) uri: String,
-    cover_art_path: Option<String>,
+    pub(crate) cover_art_path: Option<String>,
 }
 
 impl AudioFile {
